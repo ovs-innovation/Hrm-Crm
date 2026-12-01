@@ -2,9 +2,41 @@ import fs from 'fs';
 import path from 'path';
 import FormSubmission from '../models/FormSubmission.js';
 import Tenant from '../models/Tenant.js';
-import Client from '../models/Client.js';
 import { withoutTenantScope } from '../plugins/tenantScope.plugin.js';
 import { io } from '../socket/socket.js';
+import { sendEmail, leadWelcomeEmailHtml, leadInternalEmailHtml } from '../utils/emailService.js';
+
+const notifyNewLead = async ({ name, businessName, email, phone, category, submissionId, totalAmount }) => {
+  if (!email || !isValidEmail(email)) return;
+  const inbox = process.env.LEAD_NOTIFY_EMAIL || process.env.SMTP_USER;
+  try {
+    await sendEmail({
+      to: email,
+      subject: 'Welcome — we received your website requirements',
+      html: leadWelcomeEmailHtml({ name, businessName, submissionId }),
+    });
+  } catch (err) {
+    console.warn('[Forms] Welcome email failed:', err?.message);
+  }
+  if (!inbox || inbox.toLowerCase() === String(email).toLowerCase()) return;
+  try {
+    await sendEmail({
+      to: inbox,
+      subject: `New lead: ${businessName || name || email}`,
+      html: leadInternalEmailHtml({
+        name,
+        businessName,
+        email,
+        phone,
+        category,
+        submissionId,
+        totalAmount,
+      }),
+    });
+  } catch (err) {
+    console.warn('[Forms] Internal lead email failed:', err?.message);
+  }
+};
 
 // Helper to normalize array of strings
 const normalizeArray = (val) => {
@@ -763,33 +795,9 @@ export const submitForm = async (req, res) => {
     const rand = Math.floor(1000 + Math.random() * 9000);
     const submissionId = `SUB-${dateStr}-${rand}`;
 
-    // ─── 10b. LINK OR CREATE CRM CUSTOMER (LEAD) RECORD ──────────────────────
-    let clientId = null;
-    try {
-      if (emailAddress && tenantId) {
-        let existingClient = await withoutTenantScope(() =>
-          Client.findOne({ tenantId, email: emailAddress })
-        );
-        if (!existingClient) {
-          existingClient = await withoutTenantScope(() =>
-            Client.create({
-              name: ownerName,
-              company: businessName,
-              email: emailAddress,
-              phone: mobileNumber,
-              status: 'Lead',
-              notes: `Website requirement form submitted via ApnaDigital (Ref: ${submissionId})`,
-              tenantId,
-            })
-          );
-        }
-        if (existingClient) {
-          clientId = existingClient._id;
-        }
-      }
-    } catch (clientErr) {
-      console.warn('[Forms] Note: CRM Customer lead linking skipped:', clientErr?.message);
-    }
+    // Form submissions stay on the Forms CRM record (amount, pages, billing).
+    // They are not copied into Leads, which only has name/email/phone.
+    const clientId = null;
 
     // ─── 11. SAVE SUBMISSION RECORD IN MONGODB ───────────────────────────────
     let submission = null;
@@ -799,6 +807,7 @@ export const submitForm = async (req, res) => {
         FormSubmission.findOne({ submissionId: incomingSubId })
       );
     }
+    const alreadyEmailed = Boolean(submission?.isCompleted);
 
     if (submission) {
       submission.submissionDate = now;
@@ -868,6 +877,18 @@ export const submitForm = async (req, res) => {
       }
     } catch (socketErr) {
       console.warn('[Forms] Socket notification warning:', socketErr?.message);
+    }
+
+    if (!alreadyEmailed) {
+      notifyNewLead({
+        name: submission.businessDetails?.ownerName,
+        businessName: submission.businessDetails?.businessName,
+        email: submission.businessDetails?.emailAddress,
+        phone: submission.businessDetails?.mobileNumber,
+        category: submission.businessDetails?.businessCategory,
+        submissionId: submission.submissionId,
+        totalAmount: submission.billingDetails?.totalAmount,
+      }).catch((err) => console.warn('[Forms] Lead mail warning:', err?.message));
     }
 
     // ─── 13. RETURN STANDARD 201 RESPONSE ────────────────────────────────────
@@ -1122,33 +1143,7 @@ export const saveFormStep = async (req, res) => {
       logoData = null;
     }
 
-    // Link CRM Customer / Client
-    let clientId = submission?.clientId || null;
-    try {
-      if (emailAddress && tenantId && !clientId) {
-        let existingClient = await withoutTenantScope(() =>
-          Client.findOne({ tenantId, email: emailAddress })
-        );
-        if (!existingClient) {
-          existingClient = await withoutTenantScope(() =>
-            Client.create({
-              name: fullName,
-              company: companyName,
-              email: emailAddress,
-              phone: mobileNumber,
-              status: 'Lead',
-              notes: `Website requirement form in progress (Ref: ${submissionId || 'Pending'})`,
-              tenantId,
-            })
-          );
-        }
-        if (existingClient) {
-          clientId = existingClient._id;
-        }
-      }
-    } catch (clientErr) {
-      console.warn('[Forms] CRM lead sync skipped:', clientErr?.message);
-    }
+    const clientId = submission?.clientId || null;
 
     // Generate submissionId if this is the first save
     if (!submissionId) {
@@ -1159,6 +1154,7 @@ export const saveFormStep = async (req, res) => {
     }
 
     // Determine status & progress: newly submitted forms always have status 'New' (or preserve 'Viewed' if already opened)
+    const wasAlreadyComplete = Boolean(submission?.isCompleted);
     const isCompletedNow = isFinal || step === 4;
     const status = submission?.status === 'Viewed' ? 'Viewed' : (body.status || 'New');
     const nextCurrentStep = isCompletedNow ? 4 : Math.min(4, step + 1);
@@ -1318,6 +1314,18 @@ export const saveFormStep = async (req, res) => {
       }
     } catch (socketErr) {
       console.warn('[Forms] Socket emit warning:', socketErr?.message);
+    }
+
+    if (isCompletedNow && !wasAlreadyComplete) {
+      notifyNewLead({
+        name: submission.businessDetails?.ownerName,
+        businessName: submission.businessDetails?.businessName,
+        email: submission.businessDetails?.emailAddress,
+        phone: submission.businessDetails?.mobileNumber,
+        category: submission.businessDetails?.businessCategory,
+        submissionId: submission.submissionId,
+        totalAmount: submission.billingDetails?.totalAmount,
+      }).catch((err) => console.warn('[Forms] Lead mail warning:', err?.message));
     }
 
     return res.status(200).json({

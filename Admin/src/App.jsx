@@ -58,6 +58,23 @@ const InfraAlerts = lazy(() => import('./pages/infrastructure/InfraAlerts'));
 const InfraIncidents = lazy(() => import('./pages/infrastructure/InfraIncidents'));
 const InfraLogs = lazy(() => import('./pages/infrastructure/InfraLogs'));
 const InfraSettings = lazy(() => import('./pages/infrastructure/InfraSettings'));
+const EngOverview = lazy(() => import('./pages/github/Overview'));
+const EngTeam = lazy(() => import('./pages/github/Team'));
+const EngPeople = lazy(() => import('./pages/github/People'));
+const EngPerson = lazy(() => import('./pages/github/Person'));
+const EngRepos = lazy(() => import('./pages/github/Repositories'));
+const EngSummary = lazy(() => import('./pages/github/Summary'));
+const EngProductivity = lazy(() => import('./pages/github/Productivity'));
+const EngTimeline = lazy(() => import('./pages/github/Timeline'));
+const EngProjects = lazy(() => import('./pages/github/Projects'));
+const EngNotices = lazy(() => import('./pages/github/Notices'));
+const EngReports = lazy(() => import('./pages/github/Reports'));
+const EngSearch = lazy(() => import('./pages/github/Search'));
+const EngFeed = lazy(() => import('./pages/github/Feed'));
+const EngScorecards = lazy(() => import('./pages/github/Scorecards'));
+const EngRecord = lazy(() => import('./pages/github/Record'));
+const EngActivity = lazy(() => import('./pages/github/Activity'));
+const EngSettings = lazy(() => import('./pages/github/Settings'));
 
 const InfraFallback = () => <div className="p-6 text-[13px] text-muted">Loading infrastructure…</div>;
 
@@ -174,6 +191,24 @@ function App() {
           <Route path="infrastructure/incidents" element={<Suspense fallback={<InfraFallback />}><InfraIncidents /></Suspense>} />
           <Route path="infrastructure/logs" element={<Suspense fallback={<InfraFallback />}><InfraLogs /></Suspense>} />
           <Route path="infrastructure/settings" element={<Suspense fallback={<InfraFallback />}><InfraSettings /></Suspense>} />
+
+          <Route path="engineering/feed" element={<Suspense fallback={<InfraFallback />}><EngFeed /></Suspense>} />
+          <Route path="engineering/scorecards" element={<Suspense fallback={<InfraFallback />}><EngScorecards /></Suspense>} />
+          <Route path="engineering/team" element={<Suspense fallback={<InfraFallback />}><EngTeam /></Suspense>} />
+          <Route path="engineering/people/:login" element={<Suspense fallback={<InfraFallback />}><EngPerson /></Suspense>} />
+          <Route path="engineering/people" element={<Suspense fallback={<InfraFallback />}><EngPeople /></Suspense>} />
+          <Route path="engineering/repositories" element={<Suspense fallback={<InfraFallback />}><EngRepos /></Suspense>} />
+          <Route path="engineering/summary" element={<Suspense fallback={<InfraFallback />}><EngSummary /></Suspense>} />
+          <Route path="engineering/productivity" element={<Suspense fallback={<InfraFallback />}><EngProductivity /></Suspense>} />
+          <Route path="engineering/timeline" element={<Suspense fallback={<InfraFallback />}><EngTimeline /></Suspense>} />
+          <Route path="engineering/projects" element={<Suspense fallback={<InfraFallback />}><EngProjects /></Suspense>} />
+          <Route path="engineering/notices" element={<Suspense fallback={<InfraFallback />}><EngNotices /></Suspense>} />
+          <Route path="engineering/reports" element={<Suspense fallback={<InfraFallback />}><EngReports /></Suspense>} />
+          <Route path="engineering/search" element={<Suspense fallback={<InfraFallback />}><EngSearch /></Suspense>} />
+          <Route path="engineering/repository" element={<Suspense fallback={<InfraFallback />}><EngRecord /></Suspense>} />
+          <Route path="engineering/project" element={<Suspense fallback={<InfraFallback />}><EngRecord /></Suspense>} />
+          <Route path="engineering/activity/:id" element={<Suspense fallback={<InfraFallback />}><EngActivity /></Suspense>} />
+          <Route path="engineering/settings" element={<Suspense fallback={<InfraFallback />}><EngSettings /></Suspense>} />
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

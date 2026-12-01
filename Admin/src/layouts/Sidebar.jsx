@@ -15,6 +15,7 @@ import {
   FiGrid,
   FiHeadphones,
   FiServer,
+  FiActivity,
 } from 'react-icons/fi';
 
 const SparkleIcon = ({ className }) => (
@@ -145,6 +146,27 @@ const SECTIONS = [
       { title: 'Incidents', to: '/infrastructure/incidents' },
       { title: 'Logs', to: '/infrastructure/logs' },
       { title: 'Settings', to: '/infrastructure/settings' },
+    ],
+  },
+  {
+    id: 'engineering',
+    title: 'Engineering',
+    access: 'engineering',
+    icon: FiActivity,
+    items: [
+      { title: 'Work feed', to: '/engineering/feed' },
+      { title: 'Overview', to: '/engineering' },
+      { title: 'Work done', to: '/engineering/team' },
+      { title: 'People', to: '/engineering/people' },
+      { title: 'Daily summary', to: '/engineering/summary' },
+      { title: 'Scorecards', to: '/engineering/scorecards' },
+      { title: 'Project health', to: '/engineering/projects', hideFrom: 'developer' },
+      { title: 'Repositories', to: '/engineering/repositories', hideFrom: 'developer' },
+      { title: 'Timeline', to: '/engineering/timeline' },
+      { title: 'Notices', to: '/engineering/notices' },
+      { title: 'Reports', to: '/engineering/reports', hideFrom: 'developer' },
+      { title: 'Search', to: '/engineering/search' },
+      { title: 'Settings', to: '/engineering/settings', adminOnly: true },
     ],
   },
   {
@@ -323,16 +345,23 @@ const Sidebar = ({ isOpen, setIsOpen }) => {
             </NavLink>
           )}
 
-          {SECTIONS.filter((section) => access[section.access]).map((section) => (
+          {SECTIONS.filter((section) => access[section.access]).map((section) => {
+            const role = String(adminInfo.role || '').toLowerCase();
+            const isExec = ['admin', 'founder', 'owner'].includes(role);
+            const items = section.id === 'engineering'
+              ? section.items.filter((item) => (!item.adminOnly || isExec) && item.hideFrom !== role)
+              : section.items;
+            return (
             <Section
               key={section.id}
               title={section.title}
               icon={section.icon}
-              items={section.items}
+              items={items}
               onClick={close}
               location={location}
             />
-          ))}
+            );
+          })}
         </nav>
 
         {adminInfo.role && (

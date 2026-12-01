@@ -67,6 +67,37 @@ export const dealStageEmailHtml = (title, stage, owner) => `
     ${owner ? `<p>Owner: ${escapeHtml(owner)}</p>` : ''}
   </div>`;
 
+export const leadWelcomeEmailHtml = ({ name, businessName, submissionId }) => `
+  <div style="font-family:Inter,sans-serif;max-width:560px;margin:0 auto;color:#1a1a1a">
+    <h2 style="color:#2E6DB4;margin:0 0 12px">Welcome aboard</h2>
+    <p>Hi ${escapeHtml(name) || 'there'},</p>
+    <p>Thanks for sharing your website requirements${businessName ? ` for <strong>${escapeHtml(businessName)}</strong>` : ''}. We have received your details and our team will review them and get in touch shortly.</p>
+    ${submissionId ? `<p style="color:#64748b;font-size:13px">Reference: ${escapeHtml(submissionId)}</p>` : ''}
+    <p>If anything looks off, just reply to this email.</p>
+    <p style="color:#666;font-size:13px;margin:16px 0 0">Vastora</p>
+  </div>`;
+
+export const leadInternalEmailHtml = ({
+  name,
+  businessName,
+  email,
+  phone,
+  category,
+  submissionId,
+  totalAmount,
+}) => `
+  <div style="font-family:Inter,sans-serif;max-width:560px;margin:0 auto;color:#1a1a1a">
+    <h2 style="color:#2E6DB4;margin:0 0 12px">New lead from the website form</h2>
+    <p style="margin:0 0 8px"><strong>Name:</strong> ${escapeHtml(name) || '—'}</p>
+    <p style="margin:0 0 8px"><strong>Business:</strong> ${escapeHtml(businessName) || '—'}</p>
+    <p style="margin:0 0 8px"><strong>Email:</strong> ${escapeHtml(email) || '—'}</p>
+    <p style="margin:0 0 8px"><strong>Phone:</strong> ${escapeHtml(phone) || '—'}</p>
+    <p style="margin:0 0 8px"><strong>Category:</strong> ${escapeHtml(category) || '—'}</p>
+    ${submissionId ? `<p style="margin:0 0 8px"><strong>Reference:</strong> ${escapeHtml(submissionId)}</p>` : ''}
+    ${totalAmount != null && totalAmount !== '' ? `<p style="margin:0 0 8px"><strong>Quoted total:</strong> ${escapeHtml(totalAmount)}</p>` : ''}
+    <p style="color:#666;font-size:13px;margin:16px 0 0">The same record is saved in CRM as a Lead.</p>
+  </div>`;
+
 export const taskAssignedEmailHtml = ({
   name,
   title,

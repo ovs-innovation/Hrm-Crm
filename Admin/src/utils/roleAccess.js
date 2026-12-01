@@ -11,6 +11,7 @@ const emptyAccess = {
   reports: false,
   administration: false,
   infrastructure: false,
+  engineering: false,
 };
 
 export const getNavAccess = (role) => {
@@ -27,6 +28,7 @@ export const getNavAccess = (role) => {
     reports: true,
     administration: true,
     infrastructure: true,
+    engineering: true,
   };
 
   if (!r) return emptyAccess;
@@ -34,15 +36,19 @@ export const getNavAccess = (role) => {
   if (['admin', 'founder', 'owner'].includes(r)) return full;
 
   if (r === 'sales') {
-    return { ...full, hrms: false, support: false, administration: false, infrastructure: false };
+    return { ...full, hrms: false, support: false, administration: false, infrastructure: false, engineering: false };
   }
 
   if (r === 'hr') {
-    return { ...full, crm: false, administration: false, infrastructure: false };
+    return { ...full, crm: false, administration: false, infrastructure: false, engineering: true };
   }
 
-  if (r === 'manager') {
-    return { ...full, administration: false, infrastructure: false };
+  if (r === 'manager' || r === 'project manager') {
+    return { ...full, administration: false, infrastructure: false, engineering: true };
+  }
+
+  if (r === 'developer') {
+    return { ...emptyAccess, dashboard: true, workspace: true, engineering: true };
   }
 
   // Unknown role — do not grant full portal
@@ -61,6 +67,7 @@ export const canAccessRoute = (role, path) => {
   if (path.startsWith('/reports') || path.startsWith('/analytics')) return access.reports;
   if (path.startsWith('/settings') || path.startsWith('/setup-wizard')) return access.administration;
   if (path.startsWith('/infrastructure')) return access.infrastructure;
+  if (path.startsWith('/engineering')) return access.engineering;
   // Fail closed for unmapped paths
   return false;
 };

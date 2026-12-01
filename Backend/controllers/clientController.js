@@ -1,5 +1,6 @@
 import Client from '../models/Client.js';
 import { triggerWorkflow } from '../services/automation.service.js';
+import { sendEmail, leadWelcomeEmailHtml, leadInternalEmailHtml } from '../utils/emailService.js';
 
 export const createClient = async (req, res) => {
   try {
@@ -23,6 +24,29 @@ export const createClient = async (req, res) => {
     // Trigger workflows for LeadCreated trigger type
     if (client.status === 'Lead') {
       triggerWorkflow('LeadCreated', client).catch(err => console.error('Workflow trigger failure:', err));
+      const inbox = process.env.LEAD_NOTIFY_EMAIL || process.env.SMTP_USER;
+      if (client.email) {
+        sendEmail({
+          to: client.email,
+          subject: 'Welcome — we received your details',
+          html: leadWelcomeEmailHtml({
+            name: client.name,
+            businessName: client.company,
+          }),
+        }).catch((err) => console.warn('[Leads] Welcome email failed:', err?.message));
+      }
+      if (inbox && inbox.toLowerCase() !== String(client.email || '').toLowerCase()) {
+        sendEmail({
+          to: inbox,
+          subject: `New lead: ${client.company || client.name || client.email}`,
+          html: leadInternalEmailHtml({
+            name: client.name,
+            businessName: client.company,
+            email: client.email,
+            phone: client.phone,
+          }),
+        }).catch((err) => console.warn('[Leads] Internal lead email failed:', err?.message));
+      }
     }
 
     res.status(201).json(client);

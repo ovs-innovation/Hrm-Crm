@@ -55,6 +55,7 @@ import workspaceRoutes from './routes/workspaceRoutes.js';
 import wfhRoutes from './routes/wfhRoutes.js';
 import formRoutes from './routes/formRoutes.js';
 import { infraRoutes, startInfrastructureJobs } from './infrastructure/index.js';
+import { githubRoutes, startGithubJobs } from './github/index.js';
 import { app, server } from './socket/socket.js';
 import { resolveTenant } from './middlewares/tenantMiddleware.js';
 import { protect } from './middlewares/authMiddleware.js';
@@ -207,7 +208,10 @@ app.use(express.json({
   limit: '5mb',
   verify: (req, _res, buf) => {
     // Preserve raw body for WhatsApp HMAC verification
-    if (req.originalUrl?.startsWith('/api/whatsapp/webhook')) {
+    if (
+      req.originalUrl?.startsWith('/api/whatsapp/webhook') ||
+      req.originalUrl?.startsWith('/api/github/webhooks')
+    ) {
       req.rawBody = buf;
     }
   },
@@ -275,6 +279,7 @@ app.use('/api/demo', (req, res, next) => {
 }, standardLimiter, demoRoutes);
 app.use('/api/executive', standardLimiter, executiveRoutes);
 app.use('/api/infrastructure', standardLimiter, infraRoutes);
+app.use('/api/github', standardLimiter, githubRoutes);
 
 // ─── Static Files (forms media public; other docs auth protected) ─────────────
 app.use('/uploads/forms', express.static(path.join(__dirname, '/uploads/forms')));
@@ -332,6 +337,11 @@ server.listen(port, '0.0.0.0', () => {
     startInfrastructureJobs();
   } catch (err) {
     console.error('[infra] failed to start jobs', err.message);
+  }
+  try {
+    startGithubJobs();
+  } catch (err) {
+    console.error('[github] failed to start jobs', err.message);
   }
 });
 
