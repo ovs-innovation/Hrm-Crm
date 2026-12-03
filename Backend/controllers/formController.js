@@ -1129,7 +1129,8 @@ export const saveFormStep = async (req, res) => {
       ? Number(body.totalAmount)
       : computedTotal;
 
-    // Process logo file if uploaded in this request
+    // Keep a logo already stored on an earlier step. A new file replaces it.
+    // Choosing the logo-design addon must not drop the client's uploaded file.
     let logoData = submission?.websiteDesign?.logo || null;
     if (logoFile) {
       logoData = {
@@ -1139,7 +1140,7 @@ export const saveFormStep = async (req, res) => {
         size: logoFile.size,
         uploadedAt: new Date(),
       };
-    } else if (needLogoDesign) {
+    } else if (parseBoolean(body.removeLogo)) {
       logoData = null;
     }
 

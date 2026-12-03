@@ -33,6 +33,7 @@ const SECTIONS = [
     icon: FiUser,
     items: [
       { title: 'Leads', to: '/crm/leads' },
+      { title: 'WhatsApp Automation', to: '/crm/whatsapp' },
       { title: 'Contacts', to: '/crm/contacts' },
       { title: 'Accounts', to: '/crm/accounts' },
       { title: 'Deals', to: '/crm/deals' },

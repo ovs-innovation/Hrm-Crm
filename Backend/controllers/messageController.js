@@ -299,11 +299,13 @@ export const whatsappWebhookInbound = async (req, res) => {
     const contacts = value?.contacts || [];
     const tenantId = process.env.WHATSAPP_TENANT_ID || null;
 
+    const { readInboundText } = await import('../whatsapp/services/inboundText.js');
     for (const msg of messages) {
-      if (msg.type !== 'text') continue;
+      const parsed = readInboundText(msg);
+      if (!parsed.text) continue;
       const phone = normalizePhone(msg.from);
       const name = contacts.find((c) => normalizePhone(c.wa_id) === phone)?.profile?.name || phone;
-      const text = msg.text?.body || '';
+      const text = parsed.text;
 
       const saved = await withoutTenantScope(() =>
         Message.create({
@@ -319,6 +321,23 @@ export const whatsappWebhookInbound = async (req, res) => {
       );
 
       io.emit('newWhatsAppMessage', saved);
+
+      const { processInboundMessage } = await import('../whatsapp/index.js');
+      const { contextStorage } = await import('../middlewares/contextMiddleware.js');
+      const automationTenant = process.env.WHATSAPP_TENANT_ID || tenantId || '';
+      const run = () => processInboundMessage({
+        phone,
+        name,
+        text,
+        selectionId: parsed.selectionId,
+        externalMessageId: msg.id || '',
+        referralSource: msg.referral?.source_type || '',
+      });
+      if (automationTenant) {
+        await contextStorage.run({ tenantId: automationTenant, user: 'whatsapp-webhook', skipTenantScope: false }, run);
+      } else {
+        await run();
+      }
     }
   } catch (error) {
     console.error('[WhatsApp webhook]', error.message);

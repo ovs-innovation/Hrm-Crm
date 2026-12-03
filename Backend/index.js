@@ -15,6 +15,7 @@ import mongoose from 'mongoose';
 import connectDB from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import messageRoutes, { whatsappWebhookRouter } from './routes/messageRoutes.js';
+import { whatsappAutomationRoutes, whatsappPublicWebhookRoutes } from './whatsapp/index.js';
 import userRoutes from './routes/userRoutes.js';
 import employeeRoutes from './routes/employeeRoutes.js';
 import leaveRoutes from './routes/leaveRoutes.js';
@@ -210,6 +211,7 @@ app.use(express.json({
     // Preserve raw body for WhatsApp HMAC verification
     if (
       req.originalUrl?.startsWith('/api/whatsapp/webhook') ||
+      req.originalUrl?.startsWith('/webhook/whatsapp') ||
       req.originalUrl?.startsWith('/api/github/webhooks')
     ) {
       req.rawBody = buf;
@@ -227,6 +229,8 @@ app.use(contextMiddleware);
 app.use('/api/auth', authRoutes);
 app.use('/api/messages', standardLimiter, messageRoutes);
 app.use('/api/whatsapp/webhook', whatsappWebhookRouter);
+app.use('/webhook', whatsappPublicWebhookRoutes);
+app.use('/api/whatsapp-automation', standardLimiter, whatsappAutomationRoutes);
 app.use('/api/users', standardLimiter, userRoutes);
 app.use('/api/employees', standardLimiter, employeeRoutes);
 app.use('/api/leaves', standardLimiter, leaveRoutes);
