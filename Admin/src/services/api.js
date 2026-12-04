@@ -72,9 +72,10 @@ api.interceptors.response.use(
 
 export default api;
 
-export const getFileUrl = (path) => {
-  if (!path) return '';
-  if (path.startsWith('http')) return path;
-  const baseUrl = (import.meta.env.VITE_API_URL || '/api').replace('/api', '') || '';
-  return `${baseUrl}${path}`;
+export const getFileUrl = (filePath) => {
+  if (!filePath) return '';
+  if (/^(https?:|blob:|data:)/i.test(filePath)) return filePath;
+  const cleanPath = filePath.startsWith('/') ? filePath : `/${filePath}`;
+  const baseUrl = (import.meta.env.VITE_API_URL || '/api').replace(/\/api\/?$/, '');
+  return `${baseUrl}${cleanPath}`;
 };

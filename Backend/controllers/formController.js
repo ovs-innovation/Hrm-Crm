@@ -1,10 +1,69 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import FormSubmission from '../models/FormSubmission.js';
 import Tenant from '../models/Tenant.js';
 import { withoutTenantScope } from '../plugins/tenantScope.plugin.js';
 import { io } from '../socket/socket.js';
 import { sendEmail, leadWelcomeEmailHtml, leadInternalEmailHtml } from '../utils/emailService.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const backendRootDir = path.resolve(__dirname, '..');
+const formsUploadDir = path.join(backendRootDir, 'uploads', 'forms');
+
+const resolveLogoMetadata = (body, logoFile, existingLogo = null) => {
+  if (logoFile) {
+    return {
+      url: `/uploads/forms/${logoFile.filename}`,
+      originalName: logoFile.originalname || 'logo',
+      mimeType: logoFile.mimetype || 'image/png',
+      size: Number(logoFile.size || 0),
+      uploadedAt: new Date(),
+    };
+  }
+  // Keep a logo already stored on an earlier step unless explicitly removed.
+  // Choosing the logo-design addon must not drop the client's uploaded file.
+  if (parseBoolean(body?.removeLogo)) {
+    return null;
+  }
+
+  let candidate = body?.logoMeta ?? body?.websiteDesign?.logo ?? body?.logo ?? body?.logoUrl ?? body?.websiteDesign?.logoUrl;
+  if (typeof candidate === 'string') {
+    const trimmed = candidate.trim();
+    if (!trimmed) {
+      candidate = null;
+    } else if (trimmed.startsWith('{')) {
+      try {
+        candidate = JSON.parse(trimmed);
+      } catch {
+        candidate = null;
+      }
+    }
+  }
+
+  if (candidate && typeof candidate === 'object' && candidate.url) {
+    return {
+      url: String(candidate.url).trim(),
+      originalName: String(candidate.originalName || candidate.name || 'logo').trim(),
+      mimeType: String(candidate.mimeType || candidate.type || 'image/png').trim(),
+      size: Number(candidate.size || 0),
+      uploadedAt: candidate.uploadedAt ? new Date(candidate.uploadedAt) : new Date(),
+    };
+  }
+
+  if (typeof candidate === 'string' && candidate.trim()) {
+    return {
+      url: candidate.trim(),
+      originalName: String(body?.logoOriginalName || 'logo').trim(),
+      mimeType: String(body?.logoMimeType || 'image/png').trim(),
+      size: Number(body?.logoSize || 0),
+      uploadedAt: new Date(),
+    };
+  }
+
+  return existingLogo || null;
+};
 
 const notifyNewLead = async ({ name, businessName, email, phone, category, submissionId, totalAmount }) => {
   if (!email || !isValidEmail(email)) return;
@@ -62,6 +121,12 @@ const normalizeArray = (val) => {
       .filter(Boolean);
   }
   return [];
+};
+
+const normalizeReferenceUrl = (raw) => {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 };
 
 // Helper to parse boolean values safely
@@ -394,7 +459,11 @@ export const submitForm = async (req, res) => {
       primaryGoal: String(body.businessInfo?.primaryGoal || body.primaryGoal || '').trim(),
       uniqueSellingPoints: String(body.businessInfo?.uniqueSellingPoints || body.uniqueSellingPoints || body.usp || '').trim(),
       competitorUrls: normalizeArray(body.businessInfo?.competitorUrls || body.competitorUrls || body.competitors),
-      referenceWebsites: normalizeArray(body.businessInfo?.referenceWebsites || body.referenceWebsites),
+      referenceWebsites: normalizeArray(
+        body.websiteDesign?.referenceWebsites ||
+        body.businessInfo?.referenceWebsites ||
+        body.referenceWebsites
+      ).map(normalizeReferenceUrl).filter(Boolean),
       contentReadiness: String(body.businessInfo?.contentReadiness || body.contentReadiness || 'Partially Ready').trim(),
     };
 
@@ -436,40 +505,10 @@ export const submitForm = async (req, res) => {
     businessInfo.documents = businessInfoDocs;
 
     // ─── 5. EXTRACT WEBSITE DESIGN & BRANDING ────────────────────────────────
-    let logoData = null;
-    const bodyLogo = body.websiteDesign?.logo || body.logo;
-
-    if (bodyLogo && typeof bodyLogo === 'object' && bodyLogo.url) {
-      logoData = {
-        url: bodyLogo.url,
-        originalName: bodyLogo.originalName || 'logo',
-        mimeType: bodyLogo.mimeType || 'image/png',
-        size: Number(bodyLogo.size || 0),
-        uploadedAt: bodyLogo.uploadedAt || new Date(),
-      };
-    } else if (typeof bodyLogo === 'string' && bodyLogo.trim()) {
-      logoData = {
-        url: bodyLogo.trim(),
-        originalName: 'logo',
-        mimeType: 'image/png',
-        size: 0,
-        uploadedAt: new Date(),
-      };
-    }
-
-    // Process multipart logo upload if provided
     const logoFile = allFiles.find(
       (f) => f.fieldname === 'logo' || f.fieldname === 'logoFile' || f.fieldname === 'businessLogo'
     );
-    if (logoFile) {
-      logoData = {
-        url: `/uploads/forms/${logoFile.filename}`,
-        originalName: logoFile.originalname,
-        mimeType: logoFile.mimetype,
-        size: logoFile.size,
-        uploadedAt: new Date(),
-      };
-    }
+    const logoData = resolveLogoMetadata(body, logoFile, null);
 
     // Process business images
     let businessImages = [];
@@ -597,6 +636,7 @@ export const submitForm = async (req, res) => {
       logoUrl: logoData?.url || '',
       brandGuidelinesUrl: String(body.websiteDesign?.brandGuidelinesUrl || body.brandGuidelinesUrl || '').trim(),
       inspirationNotes: String(body.websiteDesign?.inspirationNotes || body.inspirationNotes || '').trim(),
+      referenceWebsites: businessInfo.referenceWebsites,
     };
 
     // ─── 6. EXTRACT CONTACT & SOCIAL MEDIA ───────────────────────────────────
@@ -1100,6 +1140,29 @@ export const saveFormStep = async (req, res) => {
     const fontStyle = rawFontStyle || 'Inter';
     const websiteTheme = String(body.websiteTheme || submission?.websiteDesign?.websiteTheme || 'Standard').trim();
 
+    const hasReferenceWebsitesInput =
+      body.referenceWebsites !== undefined ||
+      body.websiteDesign?.referenceWebsites !== undefined ||
+      body.businessInfo?.referenceWebsites !== undefined;
+
+    const rawReferenceWebsites =
+      body.referenceWebsites !== undefined
+        ? body.referenceWebsites
+        : body.websiteDesign?.referenceWebsites !== undefined
+        ? body.websiteDesign.referenceWebsites
+        : body.businessInfo?.referenceWebsites !== undefined
+        ? body.businessInfo.referenceWebsites
+        : (submission?.websiteDesign?.referenceWebsites || submission?.businessInfo?.referenceWebsites || []);
+
+    const existingReferenceWebsites =
+      Array.isArray(submission?.websiteDesign?.referenceWebsites) && submission.websiteDesign.referenceWebsites.length > 0
+        ? submission.websiteDesign.referenceWebsites
+        : (Array.isArray(submission?.businessInfo?.referenceWebsites) ? submission.businessInfo.referenceWebsites : []);
+
+    const referenceWebsites = hasReferenceWebsitesInput
+      ? normalizeArray(rawReferenceWebsites).map(normalizeReferenceUrl).filter(Boolean)
+      : existingReferenceWebsites;
+
     if (step === 3 || isFinal) {
       const step3Errors = [];
       const hexRegex = /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/;
@@ -1129,20 +1192,13 @@ export const saveFormStep = async (req, res) => {
       ? Number(body.totalAmount)
       : computedTotal;
 
-    // Keep a logo already stored on an earlier step. A new file replaces it.
+    // Keep a logo already stored on an earlier step unless replaced or explicitly removed.
     // Choosing the logo-design addon must not drop the client's uploaded file.
-    let logoData = submission?.websiteDesign?.logo || null;
-    if (logoFile) {
-      logoData = {
-        url: `/uploads/forms/${logoFile.filename}`,
-        originalName: logoFile.originalname,
-        mimeType: logoFile.mimetype,
-        size: logoFile.size,
-        uploadedAt: new Date(),
-      };
-    } else if (parseBoolean(body.removeLogo)) {
-      logoData = null;
-    }
+    const logoData = resolveLogoMetadata(
+      body,
+      logoFile,
+      submission?.websiteDesign?.logo || null
+    );
 
     const clientId = submission?.clientId || null;
 
@@ -1195,6 +1251,7 @@ export const saveFormStep = async (req, res) => {
       aboutBusiness: aboutUs || submission?.businessInfo?.aboutBusiness || '',
       servicesOrProducts: servicesProducts || submission?.businessInfo?.servicesOrProducts || '',
       businessLocation: businessAddress || registeredAddress,
+      referenceWebsites,
     };
 
     const updatedWebsiteDesign = {
@@ -1210,6 +1267,7 @@ export const saveFormStep = async (req, res) => {
       logo: logoData,
       hasLogo: Boolean(logoData?.url),
       logoUrl: logoData?.url || '',
+      referenceWebsites,
     };
 
     const updatedContactDetails = {
@@ -1558,6 +1616,65 @@ export const getFormSubmissionById = async (req, res) => {
 };
 
 /**
+ * @desc    Download or View Uploaded Company Logo for a Form Submission
+ * @route   GET /api/forms/:id/logo
+ * @access  Private (CRM Staff / Admin)
+ */
+export const downloadFormLogo = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    let submission = null;
+    if (/^[0-9a-fA-F]{24}$/.test(id)) {
+      submission = await withoutTenantScope(() =>
+        FormSubmission.findById(id).select('websiteDesign.logo websiteDesign.logoUrl').lean()
+      );
+    }
+    if (!submission) {
+      submission = await withoutTenantScope(() =>
+        FormSubmission.findOne({ submissionId: id }).select('websiteDesign.logo websiteDesign.logoUrl').lean()
+      );
+    }
+
+    if (!submission) {
+      return res.status(404).json({ success: false, message: 'Form submission not found.' });
+    }
+
+    const logoObj = submission.websiteDesign?.logo;
+    const rawUrl = logoObj?.url || submission.websiteDesign?.logoUrl || '';
+    if (!rawUrl || !rawUrl.startsWith('/uploads/forms/')) {
+      return res.status(404).json({ success: false, message: 'No uploaded logo file found for this submission.' });
+    }
+
+    const safeFilename = path.basename(rawUrl);
+    const filePath = path.join(formsUploadDir, safeFilename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, message: 'Logo file is missing from server storage.' });
+    }
+
+    const downloadName = logoObj?.originalName || safeFilename;
+    const shouldDownload = req.query.download === '1' || req.query.download === 'true';
+
+    if (shouldDownload) {
+      return res.download(filePath, downloadName);
+    }
+
+    if (logoObj?.mimeType) {
+      res.setHeader('Content-Type', logoObj.mimeType);
+    }
+    res.setHeader('Content-Disposition', `inline; filename="${downloadName.replace(/"/g, '')}"`);
+    return res.sendFile(filePath);
+  } catch (error) {
+    console.error('[Forms] Error in downloadFormLogo:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to retrieve company logo file.',
+      error: error.message,
+    });
+  }
+};
+
+/**
  * @desc    Update Form Submission Status & Internal Notes
  * @route   PUT /api/forms/:id/status
  * @access  Private (CRM Staff / Admin)
@@ -1662,7 +1779,8 @@ export const deleteFormSubmission = async (req, res) => {
 
       filesToDelete.forEach((fileUrl) => {
         if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('/uploads/forms/')) {
-          const filePath = path.join(path.resolve(), fileUrl);
+          const safeFilename = path.basename(fileUrl);
+          const filePath = path.join(formsUploadDir, safeFilename);
           if (fs.existsSync(filePath)) {
             fs.unlinkSync(filePath);
           }

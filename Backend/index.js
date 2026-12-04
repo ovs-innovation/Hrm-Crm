@@ -286,8 +286,8 @@ app.use('/api/infrastructure', standardLimiter, infraRoutes);
 app.use('/api/github', standardLimiter, githubRoutes);
 
 // ─── Static Files (forms media public; other docs auth protected) ─────────────
-app.use('/uploads/forms', express.static(path.join(__dirname, '/uploads/forms')));
-app.use('/uploads', protect, express.static(path.join(__dirname, '/uploads')));
+app.use('/uploads/forms', express.static(path.join(backendDir, 'uploads', 'forms')));
+app.use('/uploads', protect, express.static(path.join(backendDir, 'uploads')));
 
 // ─── Health / Readiness ───────────────────────────────────────────────────────
 app.get(['/', '/api'], (req, res) => res.json({ status: 'ok', service: 'Vastora API', version: '1.0.0-rc2' }));
