@@ -1,16 +1,11 @@
 import fs from 'fs';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import FormSubmission from '../models/FormSubmission.js';
 import Tenant from '../models/Tenant.js';
 import { withoutTenantScope } from '../plugins/tenantScope.plugin.js';
 import { io } from '../socket/socket.js';
 import { sendEmail, leadWelcomeEmailHtml, leadInternalEmailHtml } from '../utils/emailService.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const backendRootDir = path.resolve(__dirname, '..');
-const formsUploadDir = path.join(backendRootDir, 'uploads', 'forms');
+import { findFormUploadFile } from '../utils/uploadSafe.js';
 
 const resolveLogoMetadata = (body, logoFile, existingLogo = null) => {
   if (logoFile) {
@@ -1646,11 +1641,11 @@ export const downloadFormLogo = async (req, res) => {
       return res.status(404).json({ success: false, message: 'No uploaded logo file found for this submission.' });
     }
 
-    const safeFilename = path.basename(rawUrl);
-    const filePath = path.join(formsUploadDir, safeFilename);
-    if (!fs.existsSync(filePath)) {
+    const filePath = findFormUploadFile(rawUrl);
+    if (!filePath) {
       return res.status(404).json({ success: false, message: 'Logo file is missing from server storage.' });
     }
+    const safeFilename = path.basename(filePath);
 
     const downloadName = logoObj?.originalName || safeFilename;
     const shouldDownload = req.query.download === '1' || req.query.download === 'true';
@@ -1779,9 +1774,8 @@ export const deleteFormSubmission = async (req, res) => {
 
       filesToDelete.forEach((fileUrl) => {
         if (fileUrl && typeof fileUrl === 'string' && fileUrl.startsWith('/uploads/forms/')) {
-          const safeFilename = path.basename(fileUrl);
-          const filePath = path.join(formsUploadDir, safeFilename);
-          if (fs.existsSync(filePath)) {
+          const filePath = findFormUploadFile(fileUrl);
+          if (filePath) {
             fs.unlinkSync(filePath);
           }
         }

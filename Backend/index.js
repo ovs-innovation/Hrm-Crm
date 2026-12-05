@@ -60,6 +60,7 @@ import { githubRoutes, startGithubJobs } from './github/index.js';
 import { app, server } from './socket/socket.js';
 import { resolveTenant } from './middlewares/tenantMiddleware.js';
 import { protect } from './middlewares/authMiddleware.js';
+import { findFormUploadFile } from './utils/uploadSafe.js';
 import { contextMiddleware } from './middlewares/contextMiddleware.js';
 
 process.on('uncaughtException', (err) => {
@@ -286,7 +287,18 @@ app.use('/api/infrastructure', standardLimiter, infraRoutes);
 app.use('/api/github', standardLimiter, githubRoutes);
 
 // ─── Static Files (forms media public; other docs auth protected) ─────────────
-app.use('/uploads/forms', express.static(path.join(backendDir, 'uploads', 'forms')));
+// Answer here. express.static fallthrough was handing missing files to /uploads + protect,
+// which turned a public image into 401 or "Cannot GET".
+app.use('/uploads/forms', (req, res) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    return res.status(405).json({ message: 'Method not allowed.' });
+  }
+  const filePath = findFormUploadFile(req.path);
+  if (!filePath) {
+    return res.status(404).json({ message: 'File not found.' });
+  }
+  return res.sendFile(filePath);
+});
 app.use('/uploads', protect, express.static(path.join(backendDir, 'uploads')));
 
 // ─── Health / Readiness ───────────────────────────────────────────────────────

@@ -1,4 +1,33 @@
+import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
+
+const backendRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Directories where form uploads may live (app dir, and process cwd for older deploys). */
+export function formUploadRoots() {
+  return [...new Set([
+    path.join(backendRoot, 'uploads', 'forms'),
+    path.join(process.cwd(), 'uploads', 'forms'),
+  ])];
+}
+
+/** Resolve a stored /uploads/forms URL to a real file. Ignores any extra path segments. */
+export function findFormUploadFile(rawUrlOrName) {
+  const safe = path.basename(String(rawUrlOrName || '').split('?')[0].split('#')[0]);
+  if (!safe || !/^[\w.\-]+$/.test(safe)) return null;
+  for (const root of formUploadRoots()) {
+    const full = path.resolve(root, safe);
+    const rel = path.relative(path.resolve(root), full);
+    if (rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    try {
+      if (fs.existsSync(full) && fs.statSync(full).isFile()) return full;
+    } catch {
+      /* try the next root */
+    }
+  }
+  return null;
+}
 
 /** Map trusted MIME → extension (never trust originalname). */
 export const MIME_TO_EXT = {
