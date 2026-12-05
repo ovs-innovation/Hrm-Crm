@@ -151,6 +151,7 @@ const websiteDesignSchema = new mongoose.Schema(
     logoUrl: { type: String, default: '' },
     brandGuidelinesUrl: { type: String, default: '' },
     inspirationNotes: { type: String, default: '' },
+    referenceWebsites: [{ type: String, trim: true }],
   },
   { _id: false }
 );

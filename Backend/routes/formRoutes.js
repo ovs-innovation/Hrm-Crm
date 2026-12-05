@@ -2,6 +2,7 @@ import express from 'express';
 import multer from 'multer';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import rateLimit from 'express-rate-limit';
 import { protect } from '../middlewares/authMiddleware.js';
 import { requireStaff, requireAdmin } from '../middlewares/roleMiddleware.js';
@@ -12,14 +13,18 @@ import {
   uploadFormFile,
   getFormSubmissions,
   getFormSubmissionById,
+  downloadFormLogo,
   updateFormSubmissionStatus,
   deleteFormSubmission,
 } from '../controllers/formController.js';
 
 const router = express.Router();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const backendRootDir = path.resolve(__dirname, '..');
 
 // Ensure uploads/forms directory exists
-const formsUploadDir = path.join(path.resolve(), 'uploads', 'forms');
+const formsUploadDir = path.join(backendRootDir, 'uploads', 'forms');
 try {
   if (!fs.existsSync(formsUploadDir)) {
     fs.mkdirSync(formsUploadDir, { recursive: true });
@@ -111,6 +116,7 @@ router.post('/upload', publicFormLimiter, handleMulterUpload(upload.single('file
 
 // ─── Protected CRM Endpoints ────────────────────────────────────────────────
 router.get('/', protect, getFormSubmissions);
+router.get('/:id/logo', protect, downloadFormLogo);
 router.get('/:id', protect, getFormSubmissionById);
 router.put('/:id/status', protect, requireStaff, updateFormSubmissionStatus);
 router.delete('/:id', protect, requireStaff, deleteFormSubmission);

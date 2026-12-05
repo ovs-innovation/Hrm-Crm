@@ -17,10 +17,11 @@ import {
   FiCheck,
   FiX,
   FiTrash2,
+  FiDownload,
 } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import PageShell from '../../components/PageShell';
-import { getFileUrl } from '../../services/api';
+import api, { getFileUrl } from '../../services/api';
 import { useAppSocket } from '../../context/SocketContext';
 import {
   getFormSubmissions,
@@ -52,6 +53,40 @@ const Forms = () => {
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [submissionToDelete, setSubmissionToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [downloadingLogo, setDownloadingLogo] = useState(false);
+
+  const handleDownloadLogo = async (logoUrl, originalName, formRecordId) => {
+    if (!logoUrl || downloadingLogo) return;
+    setDownloadingLogo(true);
+    try {
+      let blob;
+      if (formRecordId) {
+        const response = await api.get(`/forms/${encodeURIComponent(formRecordId)}/logo`, {
+          params: { download: '1' },
+          responseType: 'blob',
+        });
+        blob = response.data;
+      } else {
+        const resolvedUrl = getFileUrl(logoUrl);
+        const res = await fetch(resolvedUrl);
+        if (!res.ok) throw new Error('Unable to download file');
+        blob = await res.blob();
+      }
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = blobUrl;
+      link.download = originalName || 'company-logo';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (err) {
+      console.error('Logo download error:', err);
+      toast.error('Failed to download logo file. Please try opening the stored file.');
+    } finally {
+      setDownloadingLogo(false);
+    }
+  };
 
   // Ref to track and prevent duplicate auto-view update requests
   const inFlightViewUpdates = useRef(new Set());
@@ -479,6 +514,20 @@ const Forms = () => {
       businessDetails.needLogoDesign ??
       billingDetails.needLogoDesign
     );
+
+    const rawReferenceWebsites =
+      (Array.isArray(websiteDesign.referenceWebsites) && websiteDesign.referenceWebsites.length > 0
+        ? websiteDesign.referenceWebsites
+        : null) ||
+      (Array.isArray(businessInfo.referenceWebsites) && businessInfo.referenceWebsites.length > 0
+        ? businessInfo.referenceWebsites
+        : null) ||
+      (Array.isArray(businessDetails.referenceWebsites) && businessDetails.referenceWebsites.length > 0
+        ? businessDetails.referenceWebsites
+        : []);
+    const referenceWebsites = rawReferenceWebsites
+      .map((url) => String(url || '').trim())
+      .filter(Boolean);
 
     const basePackagePrice = Number(billingDetails.basePackagePrice || 4999);
     const logoDesignPrice = hasLogoDesignAddon ? Number(billingDetails.logoDesignPrice || 999) : 0;
@@ -943,12 +992,15 @@ const Forms = () => {
                       title="Click to preview logo"
                     >
                       <img
+                        key={logoObj.url}
                         src={getFileUrl(logoObj.url)}
                         alt="Company Logo"
                         className="max-h-full max-w-full object-contain"
                         onError={(e) => {
                           e.target.style.display = 'none';
-                          e.target.nextSibling.style.display = 'block';
+                          if (e.target.nextSibling) {
+                            e.target.nextSibling.style.display = 'block';
+                          }
                         }}
                       />
                       <span className="hidden text-[11px] text-muted">Preview unavailable</span>
@@ -969,6 +1021,21 @@ const Forms = () => {
                         >
                           Preview
                         </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleDownloadLogo(
+                              logoObj.url,
+                              logoObj.originalName || 'company-logo',
+                              selectedForm._id || submissionId
+                            )
+                          }
+                          disabled={downloadingLogo}
+                          className="inline-flex items-center gap-1 rounded border border-brand bg-brand px-2.5 py-1 text-[11px] font-medium text-white hover:bg-brand/90 cursor-pointer transition-colors disabled:opacity-60"
+                        >
+                          <FiDownload className="h-3 w-3" />
+                          <span>{downloadingLogo ? 'Downloading...' : 'Download'}</span>
+                        </button>
                         <a
                           href={getFileUrl(logoObj.url)}
                           target="_blank"
@@ -986,6 +1053,37 @@ const Forms = () => {
                   </p>
                 )}
               </div>
+            </div>
+
+            {/* Sub-section 3: Website Reference */}
+            <div className="space-y-2.5 pt-3 border-t border-line">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-muted block">
+                Website Reference
+              </span>
+              {referenceWebsites.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {referenceWebsites.map((refUrl, idx) => {
+                    const safeHref = /^https?:\/\//i.test(refUrl) ? refUrl : `https://${refUrl}`;
+                    return (
+                      <a
+                        key={idx}
+                        href={safeHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between gap-2 rounded border border-line bg-soft/40 px-3 py-2 text-brand font-medium hover:border-brand hover:underline transition-colors min-w-0"
+                      >
+                        <span className="inline-flex items-center gap-1.5 min-w-0">
+                          <FiGlobe className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{refUrl}</span>
+                        </span>
+                        <FiExternalLink className="h-3 w-3 shrink-0" />
+                      </a>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-xs text-muted italic">No reference websites provided.</p>
+              )}
             </div>
 
             {/* Additional requirements if any */}
@@ -1108,6 +1206,22 @@ const Forms = () => {
               <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-line">
                 <span className="text-xs font-medium text-muted truncate">Image Preview</span>
                 <div className="flex items-center gap-2 shrink-0">
+                  {logoObj?.url && previewImage === getFileUrl(logoObj.url) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleDownloadLogo(
+                          logoObj.url,
+                          logoObj.originalName || 'company-logo',
+                          selectedForm._id || submissionId
+                        )
+                      }
+                      disabled={downloadingLogo}
+                      className="inline-flex items-center gap-1 rounded border border-brand bg-brand px-2.5 py-0.5 text-xs font-medium text-white hover:bg-brand/90 cursor-pointer disabled:opacity-60"
+                    >
+                      <FiDownload className="h-3 w-3" /> {downloadingLogo ? 'Downloading...' : 'Download'}
+                    </button>
+                  )}
                   <a
                     href={previewImage}
                     target="_blank"
