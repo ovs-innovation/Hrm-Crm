@@ -5,11 +5,11 @@ import DailyReport from '../models/DailyReport.js';
 const OFFICE_LAT = Number(process.env.OFFICE_LAT) || 28.580869;
 const OFFICE_LON = Number(process.env.OFFICE_LON) || 77.365023;
 const OFFICE_RADIUS_METERS = Number(process.env.OFFICE_RADIUS_METERS) || 300;
-const SHIFT_START = 9 * 60;
-const LATE_AFTER = 9 * 60 + 15;
-const SHIFT_END = 17 * 60 + 30;
-const LUNCH_START = 13 * 60;
-const LUNCH_END = 13 * 60 + 45;
+const SHIFT_START = 10 * 60;
+const LATE_AFTER = 10 * 60 + 15;
+const SHIFT_END = 18 * 60 + 30;
+const LUNCH_START = 13 * 60 + 30;
+const LUNCH_END = 14 * 60 + 15;
 
 const parseClock = (value) => {
   const match = String(value || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
@@ -148,7 +148,7 @@ export const checkIn = async (req, res) => {
     }
     
     if (checkOut && !shiftHasEnded()) {
-      return res.status(400).json({ message: 'Checkout opens only after the shift ends at 5:30 PM.' });
+      return res.status(400).json({ message: 'Checkout opens only after the shift ends at 6:30 PM.' });
     }
 
     if (checkOut) {
@@ -204,7 +204,7 @@ export const checkOut = async (req, res) => {
     const employeeId = resolveAttendanceEmployeeId(req, req.body.employeeId);
 
     if (!shiftHasEnded()) {
-      return res.status(400).json({ message: 'Checkout opens only after the shift ends at 5:30 PM.' });
+      return res.status(400).json({ message: 'Checkout opens only after the shift ends at 6:30 PM.' });
     }
     
     // STRICT CHECKOUT FLOW: Verify daily report exists

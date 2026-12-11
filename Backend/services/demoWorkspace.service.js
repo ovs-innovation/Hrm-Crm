@@ -358,8 +358,8 @@ async function seedInsideTenant({ tenantId, passwordHash }) {
       attendance.push({
         employeeId: emp._id,
         date,
-        checkIn: '09:15 AM',
-        checkOut: '05:30 PM',
+        checkIn: '10:15 AM',
+        checkOut: '06:30 PM',
         status: 'Completed',
         workMode: 'Office',
         tenantId,
