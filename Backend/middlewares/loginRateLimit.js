@@ -8,6 +8,8 @@ export const loginAttemptLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
+  // Key is the email, not the IP. express-rate-limit otherwise throws and login returns 500.
+  validate: { keyGeneratorIpFallback: false },
   keyGenerator: (req) => {
     const email = String(req.body?.email || '').trim().toLowerCase();
     return email || 'missing-email';

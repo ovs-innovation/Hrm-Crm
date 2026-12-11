@@ -62,12 +62,13 @@ const resolveLogoMetadata = (body, logoFile, existingLogo = null) => {
 
 const notifyNewLead = async ({ name, businessName, email, phone, category, submissionId, totalAmount }) => {
   if (!email || !isValidEmail(email)) return;
-  const inbox = process.env.LEAD_NOTIFY_EMAIL || process.env.SMTP_USER;
+  const inbox = process.env.LEAD_NOTIFY_EMAIL || process.env.LEAD_SMTP_USER || process.env.SMTP_USER;
   try {
     await sendEmail({
       to: email,
       subject: 'Welcome — we received your website requirements',
       html: leadWelcomeEmailHtml({ name, businessName, submissionId }),
+      via: 'lead',
     });
   } catch (err) {
     console.warn('[Forms] Welcome email failed:', err?.message);
@@ -76,6 +77,7 @@ const notifyNewLead = async ({ name, businessName, email, phone, category, submi
   try {
     await sendEmail({
       to: inbox,
+      via: 'lead',
       subject: `New lead: ${businessName || name || email}`,
       html: leadInternalEmailHtml({
         name,

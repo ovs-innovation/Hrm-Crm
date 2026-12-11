@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
 
 let transporter = null;
+let leadTransporter = null;
 
 const escapeHtml = (value) =>
   String(value ?? '')
@@ -25,11 +26,29 @@ const getTransporter = () => {
   return transporter;
 };
 
-export const sendEmail = async ({ to, subject, html, text }) => {
-  const from = process.env.MAIL_FROM || 'Vastora CRM <noreply@vastora.tech>';
+/** Gmail used only for website form leads. Falls back to the main Vastora mailbox when unset. */
+const getLeadTransporter = () => {
+  if (leadTransporter) return leadTransporter;
+  const user = process.env.LEAD_SMTP_USER;
+  const pass = process.env.LEAD_SMTP_PASS;
+  if (!user || !pass) return null;
+  leadTransporter = nodemailer.createTransport({
+    host: process.env.LEAD_SMTP_HOST || 'smtp.gmail.com',
+    port: Number(process.env.LEAD_SMTP_PORT || 587),
+    secure: process.env.LEAD_SMTP_SECURE === 'true',
+    auth: { user, pass },
+  });
+  return leadTransporter;
+};
+
+export const sendEmail = async ({ to, subject, html, text, via = 'default' }) => {
+  const useLead = via === 'lead' && getLeadTransporter();
+  const from = useLead
+    ? (process.env.LEAD_MAIL_FROM || process.env.LEAD_SMTP_USER)
+    : (process.env.MAIL_FROM || 'Vastora CRM <noreply@vastora.tech>');
   const payload = { from, to, subject, html, text: text || html?.replace(/<[^>]+>/g, '') };
 
-  const tx = getTransporter();
+  const tx = useLead ? getLeadTransporter() : getTransporter();
   if (!tx) {
     console.log('[email:dev]', { to, subject, preview: (text || html || '').slice(0, 120) });
     return { dev: true };
